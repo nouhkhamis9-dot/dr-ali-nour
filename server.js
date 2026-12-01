@@ -36,7 +36,7 @@ function serve(req,res,pn){
   if(!f.startsWith(PUB))return J(res,403,{error:'forbidden'});
   fs.readFile(f,(e,d)=>{if(e)return J(res,404,{error:'not found'});
     const t=MIME[path.extname(f).toLowerCase()]||'application/octet-stream';
-    res.writeHead(200,{'Content-Type':t,'Cache-Control':t.startsWith('text/html')?'no-cache':'public,max-age=86400',...SEC});res.end(d)})}
+    res.writeHead(200,{'Content-Type':t,'Cache-Control':(t.startsWith('text/html')||t.startsWith('text/css')||t.includes('javascript'))?'no-cache':'public,max-age=86400',...SEC});res.end(d)})}
 const rowOf=b=>({id:b.id,data:b,bdate:b.date||null,btime:b.time||null,status:'new',created:typeof b.created==='number'?b.created:Date.now()});
 http.createServer(async(req,res)=>{
   const u=new URL(req.url,'http://x'),pn=u.pathname;
