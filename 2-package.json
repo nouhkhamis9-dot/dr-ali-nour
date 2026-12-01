@@ -1,0 +1,1 @@
+{"name":"dr-ali-nour-site","version":"1.0.0","private":true,"description":"Dr. Ali Nour fitness and recovery center site (customer + admin) on Node","scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
