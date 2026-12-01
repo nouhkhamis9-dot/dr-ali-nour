@@ -86,7 +86,79 @@ function toast(m,bad){let t=document.getElementById('toast');if(!t){t=document.c
 /* theme */
 (function(){let th=null;try{th=localStorage.getItem('th')}catch(e){}document.documentElement.dataset.theme=new URLSearchParams(location.search).get('theme')||th||'light'})();
 function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('th',t)}catch(e){}}
-function toggleTheme(){const next=document.documentElement.dataset.theme==='dark'?'light':'dark';let cu=document.getElementById('cur');if(!cu){cu=document.createElement('div');cu.id='cur';cu.className='curtain';document.body.appendChild(cu)}cu.style.background=next==='dark'?'#080808':'#fff';
- const a=cu.animate([{clipPath:'polygon(100% 0,100% 0,100% 0,100% 0)'},{clipPath:'polygon(100% 0,-20% 0,-20% 120%,100% 120%)'}],{duration:700,easing:'cubic-bezier(.6,0,.3,1)',fill:'forwards'});
- a.onfinish=()=>{setTheme(next);const b=cu.animate([{clipPath:'polygon(100% 0,-20% 0,-20% 120%,100% 120%)'},{clipPath:'polygon(-20% 0,-20% 0,-20% 120%,-20% 120%)'}],{duration:700,easing:'cubic-bezier(.6,0,.3,1)',fill:'forwards'});b.onfinish=()=>{a.cancel();b.cancel()}}}
+/* Silk-cloth theme wipe, matching the academy platform: the screen is snapshotted
+   into a fixed overlay that keeps the OLD theme (CSS vars re-scope under the
+   wrapper's own data-theme), then a curved mask drags it toward the top-right
+   corner like a silk cloth, with soft fold ridges and a shadow ahead of the edge.
+   Underneath, the page has already flipped and cross-fades (.55s) to the new theme. */
+function toggleTheme(){
+ var old=document.documentElement.dataset.theme==='dark'?'dark':'light';
+ setTheme(old==='dark'?'light':'dark');
+ if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ try{silkWipe(old)}catch(e){}
+}
+function silkWipe(oldTheme){
+ var prev=document.querySelector('.dn-rig');if(prev)prev.remove();
+ var W=window.innerWidth,H=window.innerHeight,sy=window.scrollY||0;
+ var rig=document.createElement('div');rig.className='dn-rig';rig.setAttribute('aria-hidden','true');
+ rig.style.cssText='position:fixed;left:0;top:0;width:'+W+'px;height:'+H+'px;z-index:9999;pointer-events:none;transform-origin:0 100%;will-change:transform';
+ var shadow=document.createElement('div');shadow.style.cssText='position:absolute;inset:0;pointer-events:none';
+ var wrap=document.createElement('div');wrap.className='dn-old';wrap.setAttribute('data-theme',oldTheme);wrap.setAttribute('aria-hidden','true');
+ wrap.style.cssText='position:absolute;left:0;top:0;width:'+W+'px;height:'+H+'px;overflow:hidden';
+ var st=document.createElement('style');st.textContent='.dn-old,.dn-old *{animation:none!important;transition:none!important;caret-color:transparent!important}';
+ var clone=document.body.cloneNode(true);
+ clone.querySelectorAll('button,a,input,select,textarea').forEach(function(e){e.setAttribute('tabindex','-1')});
+ /* sticky/fixed bars stay where the viewport shows them, not where the document puts them */
+ var liveAll=document.body.querySelectorAll('*'),clAll=clone.querySelectorAll('*'),pin=[],i;
+ for(i=0;i<liveAll.length;i++){var pp=getComputedStyle(liveAll[i]).position;if(pp==='sticky'||pp==='fixed')pin.push(i)}
+ pin.forEach(function(i){var r=liveAll[i].getBoundingClientRect(),c=clAll[i];c.style.position='absolute';c.style.top=(r.top+sy)+'px';c.style.left=r.left+'px';c.style.width=r.width+'px';c.style.height=r.height+'px';c.style.margin='0'});
+ clone.style.transform='translateY('+(-sy)+'px)';clone.style.width='100%';
+ var liveC=document.body.querySelectorAll('canvas'),clC=clone.querySelectorAll('canvas');
+ for(i=0;i<clC.length;i++){var lc=liveC[i];if(!lc)continue;clC[i].width=lc.width;clC[i].height=lc.height;try{clC[i].getContext('2d').drawImage(lc,0,0)}catch(e){}}
+ var pleat=document.createElement('div');pleat.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:9';
+ var pleat2=document.createElement('div');pleat2.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:9';
+ wrap.appendChild(st);wrap.appendChild(clone);wrap.appendChild(pleat);wrap.appendChild(pleat2);
+ rig.appendChild(shadow);rig.appendChild(wrap);document.body.appendChild(rig);
+ /* Cloth geometry (as the academy site): grip far up-right, trailing edge a gently
+    curved arc; folds are two families of soft radial ridges, tinted to the brand. */
+ var ANG=40*Math.PI/180,ux=Math.sin(ANG),uy=-Math.cos(ANG);
+ var L=Math.abs(W*ux)+Math.abs(H*uy);
+ var CX=ux*L*1.6,CY=H+uy*L*1.6;
+ var corners=[[0,0],[W,0],[0,H],[W,H]].map(function(c){return Math.hypot(c[0]-CX,c[1]-CY)});
+ var dmin=Math.min.apply(null,corners),dmax=Math.max.apply(null,corners);
+ var FW=L*0.10,R0=dmin-FW-4,R1=dmax+4;
+ var kk=[.024,.057,.099,.15,.216,.3],ww=[.014,.018,.022,.028,.034,.04],amp=[1,.9,.8,.68,.56,.44];
+ var lat=L*0.3,C2X=CX-uy*lat,C2Y=CY+ux*lat;
+ function ridges(cx,cy,rm,sc,env,tilt){
+  var st2=[],j,rho,w,a;
+  for(j=0;j<kk.length;j++){
+   rho=rm+kk[j]*L*(1+tilt*0.6);w=ww[j]*L;a=amp[j]*env*sc;
+   st2.push(['rgba(0,0,0,0)',rho-w],['rgba(46,18,4,'+(0.20*a).toFixed(3)+')',rho-w*0.25],['rgba(255,255,255,'+(0.17*a).toFixed(3)+')',rho+w*0.35],['rgba(255,255,255,0)',rho+w]);
+  }
+  return 'radial-gradient(circle at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px,'+st2.map(function(x){return x[0]+' '+x[1].toFixed(1)+'px'}).join(',')+')';
+ }
+ function sstep(a,b,x){x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)}
+ function ease(p){return p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2}
+ function render(q){
+  var r0=R0+(R1-R0)*q,rm=r0+FW*0.5;
+  var g='radial-gradient(circle at '+CX.toFixed(1)+'px '+CY.toFixed(1)+'px,rgba(0,0,0,0) '+r0.toFixed(1)+'px,rgba(0,0,0,.5) '+(r0+FW*0.45).toFixed(1)+'px,#000 '+(r0+FW).toFixed(1)+'px)';
+  wrap.style.webkitMaskImage=g;wrap.style.maskImage=g;
+  var s=1-0.36*Math.pow(q,1.6),k=s-1;
+  rig.style.transform='matrix('+(1+k*ux*ux).toFixed(5)+','+(k*ux*uy).toFixed(5)+','+(k*ux*uy).toFixed(5)+','+(1+k*uy*uy).toFixed(5)+',0,0)';
+  var env=sstep(0.02,0.14,q)*(1-sstep(0.93,1,q))*(1+1.1*(1-s)/0.36);
+  pleat.style.backgroundImage=ridges(CX,CY,rm,1,env,0);
+  pleat2.style.backgroundImage=ridges(C2X,C2Y,Math.hypot(rm,lat),0.55,env,0.35);
+  var sa=0.30*sstep(0.02,0.12,q)*(1-sstep(0.9,1,q));
+  shadow.style.background='radial-gradient(circle at '+CX.toFixed(1)+'px '+CY.toFixed(1)+'px,rgba(40,14,2,0) '+(rm-FW*0.5-L*0.2).toFixed(1)+'px,rgba(40,14,2,'+sa.toFixed(3)+') '+(rm-FW*0.1).toFixed(1)+'px,rgba(40,14,2,'+sa.toFixed(3)+') '+(rm+FW).toFixed(1)+'px)';
+ }
+ var DUR=2800,t0=null;
+ render(0);
+ function frame(now){
+  if(t0===null)t0=now;
+  var p=Math.min(1,(now-t0)/DUR),q=ease(Math.pow(p,1.1));
+  render(q);
+  if(p<1){requestAnimationFrame(frame)}else{rig.remove()}
+ }
+ requestAnimationFrame(frame);
+}
 const TG='<button class="tg tgx" aria-label="theme" onclick="toggleTheme()"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/></svg></button>';
