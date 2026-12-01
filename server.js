@@ -29,7 +29,8 @@ const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
 function serve(req,res,pn){
   let p=decodeURIComponent(pn);
   if(p==='/')p='/index.html';
-  if(p==='/admin'||p==='/admin/')p='/admin/index.html';
+  if(p==='/admin'){res.writeHead(301,{Location:'/admin/'});return res.end()}
+  if(p==='/admin/')p='/admin/index.html';
   if(p.endsWith('/'))p+='index.html';
   const f=path.normalize(path.join(PUB,p));
   if(!f.startsWith(PUB))return J(res,403,{error:'forbidden'});
