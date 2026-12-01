@@ -1,0 +1,25 @@
+name: normalize-uploads
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  fix:
+    if: github.event.head_commit.message != 'Normalize uploaded filenames'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          for d in . public public/img public/admin public/admin/img; do
+            if [ -d "$d" ]; then
+              (cd "$d" && for f in [0-9]*-*; do [ -e "$f" ] || continue; git mv -f "$f" "${f#*-}"; done)
+            fi
+          done
+          git rm -q --ignore-unmatch 1-site.zip 2-site.zip .github/workflows/deploy.yml
+          git config user.name instinct
+          git config user.email educraftacademy.eg@gmail.com
+          git add -A
+          git commit -m 'Normalize uploaded filenames' || echo 'nothing to commit'
+          git push
